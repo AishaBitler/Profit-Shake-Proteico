@@ -1,0 +1,2789 @@
+<!doctype html>
+<!--
+  ProFit — landing page de shakes proteicos (Three.js).
+  COMO EDITAR:
+    1) <style>        → visual (cores em :root, tamanhos de cada seção)
+    2) HTML (<body>)  → estrutura das 4 seções + menu
+    3) <script>       → comportamento. Procure os blocos "=====" para achar cada parte.
+
+  PASTAS NECESSÁRIAS (ao lado deste arquivo):
+    img/fotos.js           → fotos das garrafas (já existente)
+    img/frutas/banana.png, amendoim.png, caramelo.png,
+               morango.png, uva.png, vermelhas.png   → PNG com fundo transparente
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>ProFit: Shake Proteico</title>
+    <meta
+      name="description"
+      content="Cinco sabores ousados de barra de proteína vegetal. Prensada, não assada."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@400;500&family=Inter:wght@100..900&display=swap"
+      rel="stylesheet"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+    <style>
+      /* ---- AJUSTES RÁPIDOS: cores e curva de animação ---- */
+      :root {
+        --ink: #1c1a1f;
+        --cream: #f0e8e0;
+        --dark: #191a1e;
+        --flav: #dcbc62; /* cor do sabor inicial (Banana) */
+        --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+        --u: min(100vw/1440, 100vh/900);
+        --w: calc(100vw/1440);
+        --n: min(100vw/1440, 1px);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        overflow-x: hidden;
+        background: var(--cream);
+        color: var(--ink);
+        font-family: Inter, sans-serif;
+      }
+      body.locked {
+        overflow: hidden;
+      }
+      /* ============================================================
+         TEXTOS E CAMADAS BASE (fonte de título, canvas 3D)
+         ============================================================ */
+      .disp {
+        font-family: "Archivo Black", sans-serif;
+        text-transform: uppercase;
+        letter-spacing: -0.01em;
+        line-height: 0.92;
+      }
+      .spr {
+        background-repeat: no-repeat;
+      }
+      #gl {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        z-index: 2;
+        pointer-events: none;
+      }
+      /* ============================================================
+         MENU SUPERIOR
+         ============================================================ */
+      nav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 50;
+        height: calc(94 * var(--n));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 calc(37 * var(--n)) 0 calc(42 * var(--n));
+        color: var(--ink);
+        transition: color 0.4s;
+      }
+      nav.dark {
+        color: var(--cream);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        font-size: calc(15.5 * var(--n));
+      }
+      .mark {
+        width: calc(36 * var(--n));
+        height: calc(36 * var(--n));
+        border-radius: 50%;
+        background: currentColor;
+        position: relative;
+      }
+      .pill {
+        display: flex;
+        position: relative;
+        padding: calc(5 * var(--n));
+        border: 1.5px solid #fff;
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(10px);
+        border-radius: 99px;
+      }
+      nav.light .pill {
+        border-color: rgba(28, 26, 31, 0.14);
+        background: rgba(255, 255, 255, 0.35);
+      }
+      .pill a {
+        position: relative;
+        z-index: 1;
+        padding: 9px 20px;
+        font-size: calc(14.5 * var(--n));
+        font-weight: 500;
+        color: inherit;
+        text-decoration: none;
+      }
+      .pill a.on {
+        font-weight: 600;
+      }
+      .hl {
+        position: absolute;
+        top: calc(5 * var(--n));
+        bottom: calc(5 * var(--n));
+        background: #fff;
+        border-radius: 99px;
+        transition:
+          left 0.5s var(--ease),
+          width 0.5s var(--ease);
+      }
+      nav.dark .hl {
+        background: rgba(255, 255, 255, 0.18);
+      }
+      .right {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .chip {
+        height: calc(37 * var(--n));
+        border: 1.5px solid currentColor;
+        border-radius: 99px;
+        padding: 0 14px;
+        display: flex;
+        align-items: center;
+        font-size: calc(13 * var(--n));
+        font-weight: 600;
+      }
+      #cartBadge {
+        margin-left: 6px;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 99px;
+        padding: 1px 6px;
+        font: 500 10.5px "DM Mono";
+      }
+      nav.dark #cartBadge {
+        background: var(--cream);
+        color: var(--ink);
+      }
+      .cta {
+        height: calc(37 * var(--n));
+        border-radius: 99px;
+        background: var(--ink);
+        color: #fff;
+        padding: 0 18px;
+        display: flex;
+        align-items: center;
+        font-weight: 600;
+        font-size: calc(14.5 * var(--n));
+      }
+      nav.dark .cta {
+        background: #8fa8a3;
+        color: var(--ink);
+      }
+      /* ============================================================
+         SEÇÃO 1 — HERO (carrossel de sabores)
+         ============================================================ */
+      #flavors {
+        position: relative;
+        height: 100svh;
+        min-height: 300px;
+        overflow: hidden;
+        background: var(--flav);
+      }
+      .reveal {
+        position: absolute;
+        inset: 0;
+        background: var(--rv, transparent);
+        clip-path: none;
+        -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 0);
+        mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 0);
+      }
+      .rings {
+        position: absolute;
+        left: 50%;
+        top: 41%;
+        width: calc(2200 * var(--u));
+        height: calc(2200 * var(--u));
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: repeating-radial-gradient(
+          circle,
+          rgba(255, 255, 255, 0.13) 0,
+          rgba(255, 255, 255, 0.02) calc(40 * var(--u)),
+          rgba(255, 255, 255, 0.13) calc(80 * var(--u))
+        );
+        -webkit-mask-image: radial-gradient(
+          circle,
+          #000 0 22%,
+          rgba(0, 0, 0, 0.55) 34%,
+          transparent 52%
+        );
+        mask-image: radial-gradient(circle, #000 0 22%, rgba(0, 0, 0, 0.55) 34%, transparent 52%);
+      }
+      /* Frutas flutuantes (imagens reais de img/frutas/) */
+      .bit {
+        position: absolute;
+        background-size: contain;
+        background-repeat: no-repeat;
+        background-position: center;
+        filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.22));
+        opacity: 1;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+      .arc {
+        position: absolute;
+        inset: 0;
+        touch-action: pan-y;
+        cursor: grab;
+      }
+      body.dragging .arc {
+        cursor: grabbing;
+        user-select: none;
+      }
+      #title {
+        position: absolute;
+        left: 0;
+        right: 0;
+        text-align: center;
+        top: calc(50% + 265 * var(--u));
+        font-size: calc(96 * var(--u));
+        z-index: 60;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      #title .w {
+        display: inline-block;
+        white-space: nowrap;
+        overflow: hidden;
+        vertical-align: top;
+        padding-bottom: 0.06em;
+      }
+      #title .l {
+        display: inline-block;
+      }
+      #count {
+        position: absolute;
+        right: max(28px, calc(50% - 720 * var(--u) + 28 * var(--u)));
+        top: calc(50% + 215 * var(--u));
+        font-size: calc(200 * var(--u));
+        color: transparent;
+        -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.9);
+        z-index: 1;
+      }
+      #play {
+        position: absolute;
+        z-index: 60;
+        left: 50%;
+        top: calc(50% + 200 * var(--u));
+        width: calc(52 * var(--u));
+        height: calc(52 * var(--u));
+        margin: calc(-26 * var(--u)) 0 0 calc(-26 * var(--u));
+        border: 0;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 6px 20px rgba(40, 28, 60, 0.12);
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        transition: transform 0.2s;
+      }
+      #play:hover {
+        transform: scale(1.08);
+      }
+      #play:active {
+        transform: scale(0.94);
+      }
+      #play svg {
+        width: calc(18 * var(--u));
+        stroke: var(--ink);
+        fill: none;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #auto {
+        position: absolute;
+        z-index: 60;
+        right: max(16px, calc(50% - 720 * var(--u) + 40 * var(--u)));
+        top: calc(50% + 170 * var(--u));
+        background: none;
+        border: 0;
+        color: #fff;
+        font: 500 11px "DM Mono";
+        letter-spacing: 0.14em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+      #auto i {
+        width: 26px;
+        height: 26px;
+        border: 1.3px solid #fff;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-style: normal;
+        font-size: 9px;
+      }
+      /* ============================================================
+         SEÇÃO 2 — "POR DENTRO" (fixa na tela, barra gira)
+         ============================================================ */
+      #inside {
+        position: relative;
+        height: 500vh;
+        background: var(--flav);
+      }
+      .pin {
+        position: sticky;
+        top: 0;
+        height: 100svh;
+        overflow: hidden;
+      }
+      .in-dark {
+        position: absolute;
+        inset: 0;
+        background: #120d16;
+        opacity: 0;
+      }
+      .frame {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 1440px;
+        height: 900px;
+        transform-origin: center;
+      }
+      .in-num {
+        position: absolute;
+        left: 510px;
+        top: 240px;
+        width: 640px;
+        text-align: center;
+        font-size: 428px;
+        color: transparent;
+        -webkit-text-stroke: 1.6px #fff;
+      }
+      #inBar {
+        position: absolute;
+        left: 665px;
+        top: 110px;
+        width: 330px;
+        height: 694px;
+      }
+      #inFront {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100vw;
+        height: 100svh;
+        z-index: 3;
+        pointer-events: none;
+        visibility: hidden;
+      }
+      .in-head {
+        position: absolute;
+        left: 40px;
+        top: 300px;
+        font-size: 88px;
+        line-height: 0.93;
+        color: var(--cream);
+      }
+      .in-icons {
+        position: absolute;
+        left: 1292px;
+        top: 310px;
+        display: grid;
+        gap: 4px;
+        pointer-events: auto;
+      }
+      .in-icons b {
+        width: 66px;
+        height: 66px;
+        border: 1.5px solid #fff;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font: 500 14px "DM Mono";
+        cursor: pointer;
+      }
+      .in-icons b.on {
+        background: var(--cream);
+        color: var(--ink);
+      }
+      .in-cap {
+        position: absolute;
+        right: 42px;
+        top: 596px;
+        text-align: right;
+        font: 14px "DM Mono";
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      /* ============================================================
+         SEÇÃO 3 — LOJA (cards dos sabores)
+         ============================================================ */
+      #shop {
+        background: var(--cream);
+        padding: calc(96 * var(--w)) calc(39 * var(--w)) calc(80 * var(--w));
+        position: relative;
+      }
+      #shop h2 {
+        font-size: calc(94 * var(--w));
+        line-height: 0.86;
+      }
+      #shop p {
+        position: absolute;
+        left: calc(1128 * var(--w));
+        top: calc(132 * var(--w) + 96 * var(--w));
+        font: calc(15.5 * var(--w)) / 1.42 "DM Mono";
+        max-width: calc(280 * var(--w));
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: calc(18 * var(--w));
+        margin-top: calc(24 * var(--w));
+        perspective: 1200px;
+      }
+      .card {
+        position: relative;
+        height: calc(390 * var(--w));
+        border-radius: calc(22 * var(--w));
+        transform-style: preserve-3d;
+        transition:
+          transform 0.15s,
+          box-shadow 0.15s;
+      }
+      .card:active {
+        scale: 0.97;
+      }
+      .card h3 {
+        position: absolute;
+        top: calc(26 * var(--w));
+        width: 100%;
+        text-align: center;
+        font-size: calc(30.5 * var(--w));
+        color: #fbf7f2;
+        line-height: 1;
+      }
+      .pk {
+        position: absolute;
+        left: 50%;
+        top: calc(104 * var(--w));
+        width: calc(121 * var(--w));
+        height: calc(255 * var(--w));
+        margin-left: calc(-60.5 * var(--w));
+        transform: translateZ(30px);
+        filter: drop-shadow(0 8px calc(12 * var(--w)) rgba(0, 0, 0, 0.25));
+      }
+      .card.live .pk {
+        visibility: hidden;
+      }
+      .add {
+        position: absolute;
+        right: calc(16 * var(--w));
+        bottom: calc(15 * var(--w));
+        width: max(34px, calc(44 * var(--w)));
+        height: max(34px, calc(44 * var(--w)));
+        border-radius: 50%;
+        background: var(--dark);
+        border: 2px solid #fff;
+        color: #fff;
+        font-size: 20px;
+        cursor: pointer;
+        transform: translateZ(40px);
+      }
+      /* ============================================================
+         SEÇÃO 4 — MONTE O SEU PACK
+         ============================================================ */
+      #range {
+        background: var(--dark);
+        color: var(--cream);
+        min-height: 100svh;
+        overflow: hidden;
+        position: relative;
+        padding: max(92 * var(--w), calc((100vh - 540 * var(--w)) / 2)) calc(50 * var(--w))
+          calc(100 * var(--w));
+      }
+      #range h2 {
+        font-size: calc(72.5 * var(--w));
+        line-height: 0.93;
+        position: relative;
+        z-index: 1;
+      }
+      #range h2 em {
+        display: inline-block;
+        background: var(--cream);
+        color: var(--dark);
+        font-style: normal;
+        border-radius: calc(14 * var(--w));
+        width: calc(74 * var(--w));
+        height: calc(72 * var(--w));
+        text-align: center;
+        font-size: 0.86em;
+        line-height: calc(72 * var(--w));
+      }
+      .stage {
+        --sw: calc(600 * var(--w));
+        position: absolute;
+        left: calc(740 * var(--w));
+        top: calc(12 * var(--w));
+        width: var(--sw);
+        height: var(--sw);
+        z-index: 1;
+      }
+      .glow {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          var(--g, rgba(148, 189, 180, 0.72)) 0,
+          color-mix(in srgb, var(--g, rgba(148, 189, 180, 0.72)) 50%, transparent) 32%,
+          transparent 68%
+        );
+      }
+      .slot {
+        position: absolute;
+        width: calc(var(--sw) * 0.2833);
+        height: calc(var(--sw) * 0.4);
+        transform: translate(-50%, -50%);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .slot .x {
+        width: calc(var(--sw) * 0.08);
+        height: calc(var(--sw) * 0.08);
+        min-width: 36px;
+        min-height: 36px;
+        border-radius: 50%;
+        background: var(--dark);
+        border: 2px solid var(--cream);
+        color: var(--cream);
+      }
+      .slot .pk2 {
+        width: calc(var(--sw) * 0.1533);
+        height: calc(var(--sw) * 0.3233);
+        filter: drop-shadow(0 8px calc(14 * var(--w)) rgba(0, 0, 0, 0.35));
+      }
+      .thumbs {
+        display: flex;
+        gap: calc(24 * var(--w));
+        margin-top: calc(36 * var(--w));
+        position: relative;
+        z-index: 1;
+        width: max-content;
+        margin-top: calc(300 * var(--w));
+      }
+      .th {
+        width: calc(107 * var(--w));
+        cursor: pointer;
+        text-align: center;
+        font-weight: 800;
+        font-size: max(9px, calc(11 * var(--w)));
+        text-transform: uppercase;
+        position: relative;
+      }
+      .th div {
+        height: calc(107 * var(--w));
+        border-radius: calc(14 * var(--w));
+        display: grid;
+        place-items: center;
+        transition: transform 0.2s;
+      }
+      .th:hover div {
+        transform: translateY(-4px);
+      }
+      .th span {
+        display: block;
+        margin-top: 6px;
+      }
+      .th i {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: calc(24 * var(--w));
+        height: calc(24 * var(--w));
+        border: 1.5px solid var(--cream);
+        border-radius: 50%;
+        font: 500 10px "DM Mono";
+        font-style: normal;
+        display: grid;
+        place-items: center;
+        background: var(--dark);
+      }
+      #buy {
+        margin-top: calc(26 * var(--w));
+        height: max(44px, calc(54 * var(--w)));
+        padding: 0 28px;
+        border: 0;
+        border-radius: 99px;
+        background: var(--cream);
+        font: 700 max(14px, calc(16 * var(--w))) Inter;
+        cursor: pointer;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        position: relative;
+        z-index: 1;
+      }
+      #buy small {
+        font: 500 0.9em "DM Mono";
+        opacity: 0.7;
+      }
+      #buy:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      #buy.ok {
+        background: #8fa8a3;
+        opacity: 1;
+      }
+      /* ============================================================
+         INTRO EM VÍDEO + LOGO
+         ============================================================ */
+      #intro {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: #ab9ac4;
+      }
+      #intro video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #skip {
+        position: absolute;
+        top: 28px;
+        right: 36px;
+        height: 38px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(8px);
+        font: 500 12px "DM Mono";
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      #intro.logo {
+        background: var(--cream);
+        display: grid;
+        place-items: center;
+      }
+      #intro.logo video,
+      #intro.logo #skip {
+        display: none;
+      }
+      #stamp {
+        display: none;
+        align-items: center;
+        gap: 20px;
+        font: 800 72px Inter;
+        letter-spacing: 0.06em;
+      }
+      #intro.logo #stamp {
+        display: flex;
+        animation: pop 0.38s ease-out;
+      }
+      #stamp i {
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      @keyframes pop {
+        0% {
+          transform: scale(0.72);
+          opacity: 0;
+        }
+        70% {
+          transform: scale(1.04);
+        }
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+      /* (regras de celular/tablet ficam no bloco "RESPONSIVO" no fim do <head>) */
+    </style>
+    <style>
+      /* ajustes para seis cards */
+      @media (min-width: 820px) {
+        #shop p { top: calc(80 * var(--w)); }
+        .card h3 { font-size: calc(26 * var(--w)); }
+      }
+    </style>
+    <style>
+      #nav .brand { display: flex; align-items: center; gap: 12px; font-size: 32px; font-weight: 800; }
+      #nav .brand { color: #fff; filter: drop-shadow(0 1px 6px rgba(0,0,0,.25)); }
+      .raio { width: 40px; height: 54px; background: none; display: grid; place-items: center; flex: none; }
+      .raio svg { width: 40px; height: 48px; fill: #fff; }
+      @media (max-width: 819px) {
+        #nav .brand { font-size: 23px; gap: 6px; }
+        .raio { width: 28px; height: 38px; }
+        .raio svg { width: 28px; height: 34px; }
+        #nav .cartchip { display: inline-flex !important; width: 52px; flex: none; justify-content: center; align-items: center; }
+        .th span { font-size: 8px; overflow-wrap: anywhere; line-height: 1.2; display: block; max-width: calc(100vw / 6 - 8px); }
+      }
+      button.cartchip { cursor: pointer; font: inherit; color: inherit; background: transparent; position: relative; pointer-events: auto; gap: 8px; padding: 0 14px; }
+      .cartchip svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+      .cartchip #cartBadge { margin: 0; min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 5px; font: 600 11px Inter, sans-serif; }
+      .cartchip #cartBadge[hidden] { display: none; }
+      #veu { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 900; }
+      #carrinho { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100%); z-index: 901; background: #fff; color: #1c1a1f; display: flex; flex-direction: column; font-family: Inter, sans-serif; box-shadow: -20px 0 50px rgba(0,0,0,.25); }
+      #carrinho[hidden], #veu[hidden] { display: none; }
+      #carrinho header { display: flex; justify-content: space-between; align-items: center; padding: 20px; font-size: 20px; border-bottom: 1px solid #eee; }
+      #carrinho button { cursor: pointer; font: inherit; color: inherit; border: 0; background: #f1ecea; border-radius: 99px; }
+      #fechar, #carrinho .q button { width: 32px; height: 32px; }
+      #itens { list-style: none; margin: 0; padding: 0 20px; overflow-y: auto; flex: 1; }
+      #itens li { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid #eee; }
+      #itens li.vazio { display: block; border: 0; color: #777; }
+      #itens .mini { width: 38px; height: 76px; flex: none; }
+      #itens .nome { flex: 1; font-size: 14px; line-height: 1.4; }
+      #itens small { display: block; color: #777; }
+      #carrinho .q { display: flex; align-items: center; gap: 8px; }
+      #carrinho footer { padding: 20px; border-top: 1px solid #eee; display: grid; gap: 10px; }
+      .tot { display: flex; justify-content: space-between; font-size: 20px; }
+      #carrinho #finalizar { background: #9e0b16; color: #fff; padding: 15px; font-weight: 700; }
+      #carrinho #finalizar:disabled { opacity: .4; cursor: default; }
+      #carrinho #limpar { background: transparent; color: #777; font-size: 13px; }
+      #carrinho footer[hidden] { display: none; }
+      #itens[hidden] { display: none; }
+      #confirma { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 28px 24px; }
+      #confirma[hidden] { display: none; }
+      .conf-ico { width: 68px; height: 68px; border-radius: 50%; background: #1f9d55; color: #fff; display: grid; place-items: center; font-size: 34px; font-weight: 700; animation: pop 0.45s ease-out; }
+      #confirma h3 { font-size: 22px; }
+      #confirma p { color: #555; font-size: 14px; line-height: 1.5; max-width: 300px; }
+      #confResumo { list-style: none; padding: 0; width: 100%; font-size: 14px; text-align: left; border-top: 1px solid #eee; }
+      #confResumo li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #eee; }
+      #confResumo small { display: block; color: #777; }
+      .conf-tot { width: 100%; }
+      #carrinho #novaCompra { background: #1c1a1f; color: #fff; padding: 15px 24px; font-weight: 700; width: 100%; margin-top: 6px; }
+    </style>
+    <style>
+      /* ============================================================
+         FOOTER
+         ============================================================ */
+      #footer {
+        background: #0d0e11;
+        color: var(--cream);
+        position: relative;
+        overflow: hidden;
+        padding: clamp(56px, 7vw, 110px) clamp(24px, 3.5vw, 50px) 28px;
+      }
+      #footer a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .f-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 32px;
+        flex-wrap: wrap;
+        padding-bottom: clamp(36px, 4vw, 64px);
+        border-bottom: 1px solid rgba(240, 232, 224, 0.16);
+      }
+      .f-top h2 {
+        font-size: clamp(34px, 5.6vw, 84px);
+        line-height: 0.93;
+      }
+      .f-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        height: 56px;
+        padding: 0 30px;
+        border-radius: 99px;
+        background: var(--cream);
+        color: var(--ink) !important;
+        font: 700 16px Inter, sans-serif;
+        transition: transform 0.2s;
+      }
+      .f-btn:hover {
+        transform: translateY(-3px);
+      }
+      .f-cols {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 1fr 1fr;
+        gap: 40px;
+        padding: clamp(36px, 4vw, 60px) 0;
+      }
+      .f-cols h4 {
+        font: 500 12px "DM Mono", monospace;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        opacity: 0.55;
+        margin-bottom: 16px;
+      }
+      .f-cols a,
+      .f-cols span {
+        display: block;
+        font-size: 15px;
+        padding: 5px 0;
+        opacity: 0.9;
+      }
+      .f-cols a:hover {
+        opacity: 1;
+        text-decoration: underline;
+      }
+      .f-logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 800 28px Inter, sans-serif;
+        letter-spacing: 0.06em;
+        margin-bottom: 16px;
+      }
+      .f-logo svg {
+        width: 28px;
+        height: 34px;
+        fill: #fff;
+      }
+      .f-brand p {
+        max-width: 300px;
+        font: 14px/1.6 "DM Mono", monospace;
+        opacity: 0.7;
+      }
+      .f-mega {
+        font-size: 18.5vw;
+        line-height: 0.8;
+        text-align: center;
+        color: transparent;
+        -webkit-text-stroke: 1.5px rgba(240, 232, 224, 0.28);
+        user-select: none;
+        white-space: nowrap;
+        padding-bottom: 0.06em;
+      }
+      .f-bottom {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        font: 12px "DM Mono", monospace;
+        letter-spacing: 0.08em;
+        opacity: 0.55;
+        padding-top: 22px;
+        border-top: 1px solid rgba(240, 232, 224, 0.16);
+      }
+      @media (max-width: 819px) {
+        #footer {
+          padding-bottom: 96px;
+        }
+        .f-cols {
+          grid-template-columns: 1fr 1fr;
+          gap: 32px 20px;
+        }
+        .f-brand {
+          grid-column: 1 / -1;
+        }
+        .f-btn {
+          height: 50px;
+        }
+      }
+    </style>
+    <style>
+      /* ============================================================
+         INTRO COM AS FRUTAS
+         ============================================================ */
+      #intro {
+        background: #dcbc62;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+      }
+      #intro .in-rings {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 2400px;
+        height: 2400px;
+        margin: -1200px 0 0 -1200px;
+        border-radius: 50%;
+        background: repeating-radial-gradient(
+          circle,
+          rgba(255, 255, 255, 0.13) 0,
+          rgba(255, 255, 255, 0.02) 40px,
+          rgba(255, 255, 255, 0.13) 80px
+        );
+        -webkit-mask-image: radial-gradient(circle, #000 0 22%, rgba(0, 0, 0, 0.55) 34%, transparent 52%);
+        mask-image: radial-gradient(circle, #000 0 22%, rgba(0, 0, 0, 0.55) 34%, transparent 52%);
+        animation: ringsIn 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes ringsIn {
+        from { transform: scale(0.5); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
+      }
+      #fruitField {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .fi {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        will-change: transform, opacity;
+        filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.25));
+      }
+      .fi i {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: center / contain no-repeat;
+        animation: fbob 2.6s ease-in-out infinite alternate;
+      }
+      @keyframes fbob {
+        from { transform: translateY(-8px) rotate(-4deg); }
+        to { transform: translateY(8px) rotate(4deg); }
+      }
+      #intro #stamp {
+        position: relative;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 0.22em;
+        color: #fff;
+        font: 800 clamp(48px, 8.5vw, 104px) Inter, sans-serif;
+        letter-spacing: 0.06em;
+        opacity: 0;
+        filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.25));
+      }
+      #stamp svg {
+        width: 0.8em;
+        height: 1em;
+        fill: #fff;
+      }
+      #intro #skip {
+        z-index: 5;
+      }
+    </style>
+    <style>
+      /* ============================================================
+         RESPONSIVO
+         • Paisagem (desktop, tablet e celular deitado): design 1440x900 escalado.
+         • Retrato (celular/tablet em pé, largura <= altura): layout próprio.
+         • Menu compacto em telas até 819px de largura.
+         ============================================================ */
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      /* Textos e botões nunca ficam menores que o legível */
+      nav {
+        height: max(56px, calc(94 * var(--n)));
+      }
+      .pill a {
+        font-size: max(12px, calc(14.5 * var(--n)));
+      }
+      .chip {
+        height: max(32px, calc(37 * var(--n)));
+        font-size: max(11px, calc(13 * var(--n)));
+      }
+      .cta {
+        height: max(32px, calc(37 * var(--n)));
+        font-size: max(12px, calc(14.5 * var(--n)));
+      }
+      #shop p {
+        font-size: max(11.5px, calc(15.5 * var(--w)));
+      }
+      .thsp {
+        width: calc(36 * var(--w));
+        height: calc(76 * var(--w));
+      }
+      /* logo legível também sobre o fundo claro da loja */
+      .raio svg {
+        fill: currentColor;
+      }
+      #nav.light .brand {
+        color: var(--ink);
+        filter: none;
+      }
+
+      @media (max-width: 1023px) {
+        .chip:not(.cartchip) {
+          display: none;
+        }
+      }
+      @media (max-width: 479px) {
+        .cta {
+          display: none;
+        }
+      }
+
+      /* ---------- Menu compacto (celular) ---------- */
+      @media (max-width: 819px), (max-aspect-ratio: 1/1) {
+        /* o fundo vai num pseudo-elemento: backdrop-filter direto no <nav>
+           prenderia a pílula (position: fixed) dentro dele */
+        nav::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          opacity: 0;
+          background: rgba(240, 232, 224, 0.92);
+          backdrop-filter: blur(10px);
+          transition: opacity 0.4s, background-color 0.4s;
+          pointer-events: none;
+        }
+        nav.light::before {
+          opacity: 1;
+        }
+        nav.dark::before {
+          opacity: 1;
+          background: rgba(25, 26, 30, 0.88);
+        }
+      }
+      @media (max-width: 819px) {
+        nav {
+          height: 60px;
+          padding: 0 14px;
+        }
+        .pill {
+          position: fixed;
+          bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 60;
+          max-width: calc(100vw - 16px);
+        }
+        nav .pill,
+        nav.light .pill,
+        nav.dark .pill {
+          background: rgba(255, 255, 255, 0.88);
+          border-color: rgba(28, 26, 31, 0.1);
+          color: var(--ink);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+        }
+        nav .pill .hl,
+        nav.dark .pill .hl {
+          background: var(--ink);
+        }
+        nav .pill a.on {
+          color: #fff;
+        }
+        .pill a {
+          padding: 9px 13px;
+          font-size: 13px;
+          white-space: nowrap;
+        }
+      }
+      @media (max-width: 380px) {
+        .pill a {
+          padding: 9px 9px;
+          font-size: 12.5px;
+        }
+      }
+
+      /* ---------- Celular deitado (pouca altura) ---------- */
+      @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+        nav {
+          height: 52px;
+        }
+        .pill {
+          position: static;
+          transform: none;
+          max-width: none;
+        }
+        .pill a {
+          padding: 7px 10px;
+          font-size: 12px;
+        }
+        #nav .brand {
+          font-size: 20px;
+          gap: 4px;
+        }
+        .raio {
+          width: 22px;
+          height: 30px;
+        }
+        .raio svg {
+          width: 22px;
+          height: 27px;
+        }
+      }
+
+      /* ---------- RETRATO: celular e tablet em pé ---------- */
+      @media (max-aspect-ratio: 1/1) {
+        :root {
+          --u: min(100vw/560, 100svh/900);
+          --w: calc(100vw/560);
+          --n: 1px;
+        }
+        /* HERO */
+        #title {
+          top: calc(50% + 235 * var(--u));
+          white-space: normal;
+          padding: 0 4vw;
+          line-height: 0.95;
+        }
+        #play {
+          width: max(46px, calc(52 * var(--u)));
+          height: max(46px, calc(52 * var(--u)));
+          margin: 0;
+          translate: -50% -50%;
+        }
+        #play svg {
+          width: max(18px, calc(18 * var(--u)));
+        }
+        #auto {
+          right: auto;
+          left: 16px;
+          top: calc(50% + 200 * var(--u));
+          translate: 0 -50%;
+          padding: 8px 0;
+        }
+        #count {
+          right: 16px;
+          font-size: calc(100 * var(--u));
+          top: calc(50% + 154 * var(--u));
+        }
+        /* POR DENTRO: moldura vertical 600x900 */
+        .frame {
+          width: 600px;
+          height: 900px;
+        }
+        .in-num {
+          left: 0;
+          top: 150px;
+          width: 600px;
+          font-size: 380px;
+        }
+        #inBar {
+          left: 195px;
+          top: 210px;
+          width: 210px;
+          height: 438px;
+        }
+        .in-head {
+          left: 28px;
+          top: 40px;
+          font-size: 62px;
+        }
+        .in-icons {
+          left: 50%;
+          top: 790px;
+          transform: translateX(-50%);
+          display: flex;
+          gap: 10px;
+        }
+        .in-icons b {
+          width: 56px;
+          height: 56px;
+        }
+        .in-cap {
+          left: 0;
+          right: 0;
+          top: 690px;
+          text-align: center;
+          font-size: 13px;
+        }
+        /* LOJA: cards em carrossel horizontal */
+        #shop {
+          padding: 92px 20px 72px;
+        }
+        #shop h2 {
+          font-size: clamp(52px, 17vw, 104px);
+        }
+        #shop p {
+          position: static;
+          max-width: 34ch;
+          margin: 14px 0 6px;
+          font: 400 14px/1.45 "DM Mono";
+        }
+        .cards {
+          --cw: min(70vw, 320px);
+          position: relative;
+          display: flex;
+          gap: 14px;
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          margin: 22px -20px 0;
+          padding: 4px calc((100vw - var(--cw)) / 2) 24px;
+          perspective: none;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+        }
+        .cards::-webkit-scrollbar {
+          display: none;
+        }
+        .card {
+          flex: 0 0 var(--cw);
+          width: var(--cw);
+          height: calc(var(--cw) * 1.84);
+          border-radius: calc(var(--cw) * 0.1);
+          scroll-snap-align: center;
+        }
+        .card h3 {
+          top: calc(var(--cw) * 0.12);
+          font-size: calc(var(--cw) * 0.125);
+        }
+        .pk {
+          top: calc(var(--cw) * 0.49);
+          width: calc(var(--cw) * 0.57);
+          height: calc(var(--cw) * 1.2);
+          margin-left: calc(var(--cw) * -0.285);
+        }
+        .add {
+          right: calc(var(--cw) * 0.075);
+          bottom: calc(var(--cw) * 0.07);
+          width: 46px;
+          height: 46px;
+        }
+        /* MONTE O SEU PACK: empilhado */
+        #range {
+          padding: 88px 20px calc(110px + env(safe-area-inset-bottom, 0px));
+        }
+        #range h2 {
+          --h2: clamp(34px, 9.6vw, 66px);
+          font-size: var(--h2);
+        }
+        #range h2 em {
+          width: calc(var(--h2) * 1.02);
+          height: var(--h2);
+          line-height: var(--h2);
+          border-radius: calc(var(--h2) * 0.19);
+        }
+        .stage {
+          --sw: min(92vw, 440px);
+          position: relative;
+          left: auto;
+          top: auto;
+          margin: 10px auto 0;
+        }
+        .thumbs {
+          --tw: calc((min(92vw, 440px) - 28px) / 3);
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 14px;
+          width: min(92vw, 440px);
+          margin: 18px auto 0;
+        }
+        .th {
+          width: 100%;
+        }
+        .th div {
+          height: calc(var(--tw) * 0.92);
+          border-radius: 16px;
+        }
+        .th span {
+          font-size: 12px;
+          max-width: none;
+          margin-top: 8px;
+        }
+        .th i {
+          width: 26px;
+          height: 26px;
+          font-size: 11px;
+        }
+        .thsp {
+          width: calc(var(--tw) * 0.34);
+          height: calc(var(--tw) * 0.72);
+        }
+        #buy {
+          width: min(92vw, 440px);
+          margin: 22px auto 0;
+          justify-content: center;
+          height: 54px;
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body class="locked">
+    <canvas id="gl"></canvas>
+    <div id="intro">
+      <div class="in-rings"></div>
+      <div id="fruitField"></div>
+      <div id="stamp">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 4 14h6l-2 9 12-14h-7z" /></svg>
+        <span>ProFit</span>
+      </div>
+      <button id="skip">Pular intro</button>
+    </div>
+    <nav id="nav">
+      <div class="brand"><span class="raio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 4 14h6l-2 9 12-14h-7z"/></svg></span>ProFit</div>
+      <div class="pill" id="pill">
+        <span class="hl" id="hl"></span><a href="#flavors" class="on">Sabores</a
+        ><a href="#inside">Por dentro</a><a href="#shop">Loja</a><a href="#range">Monte o seu</a>
+      </div>
+      <div class="right">
+        <span class="chip">% OFF</span
+        ><button type="button" class="chip cartchip" aria-label="Abrir carrinho"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20.5" r="1.4"/><circle cx="18" cy="20.5" r="1.4"/><path d="M2.5 3h2.6l2.5 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21.5 7H6.2"/></svg><span id="cartBadge" hidden>0</span></button
+        ><span class="cta">Primeiro acesso</span>
+      </div>
+    </nav>
+
+    <div id="veu" hidden></div>
+    <aside id="carrinho" aria-label="Carrinho" hidden>
+      <header><b>Seu carrinho</b><button type="button" id="fechar" aria-label="Fechar carrinho">×</button></header>
+      <ul id="itens"></ul>
+      <footer>
+        <div class="tot"><span>Total</span><b id="total"></b></div>
+        <button type="button" id="finalizar">Finalizar compra</button>
+        <button type="button" id="limpar">Esvaziar carrinho</button>
+      </footer>
+      <div id="confirma" hidden>
+        <div class="conf-ico" aria-hidden="true">✓</div>
+        <h3>Compra confirmada!</h3>
+        <p>Obrigado por escolher a ProFit. Seu pedido <b id="confNum"></b> foi registrado.</p>
+        <ul id="confResumo"></ul>
+        <div class="tot conf-tot"><span>Total</span><b id="confTotal"></b></div>
+        <button type="button" id="novaCompra">Continuar comprando</button>
+      </div>
+    </aside>
+    <section id="flavors">
+      <div class="reveal" id="rv"></div>
+      <div class="rings"></div>
+      <div id="bits"></div>
+      <div class="arc" id="arc"></div>
+      <button id="play" aria-label="Próximo sabor">
+        <svg viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" /></svg>
+      </button>
+      <h1 id="title" class="disp" aria-live="polite"></h1>
+      <div id="count" class="disp">02</div>
+      <button id="auto" aria-pressed="true"><i>❚❚</i>AUTOMÁTICO</button>
+    </section>
+
+    <section id="inside">
+      <div class="pin">
+        <div class="in-dark" id="dark"></div>
+        <div class="frame" id="f1">
+          <div class="in-num disp" id="inNum">01</div>
+          <div id="inBar"></div>
+        </div>
+      </div>
+    </section>
+    <div id="inFront">
+      <div class="frame" id="f2">
+        <div class="in-head disp" id="inHead"></div>
+        <div class="in-icons" id="inIcons"><b>01</b><b>02</b><b>03</b><b>04</b></div>
+        <div class="in-cap" id="inCap"></div>
+      </div>
+    </div>
+
+    <section id="shop">
+      <h2 class="disp">Leve<br />o seu</h2>
+      <p>
+        Seis sabores de shake proteico. Escolha o seu favorito (ou
+        experimente todos).
+      </p>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section id="range">
+      <h2 class="disp">Monte seu<br />pack de <em>3</em><br />e economize R$ 2,80</h2>
+      <div class="stage" id="stage"><div class="glow" id="glow"></div></div>
+      <div class="thumbs" id="thumbs"></div>
+      <button id="buy"></button>
+    </section>
+
+    <footer id="footer">
+      <div class="f-top">
+        <h2 class="disp">Bora encher<br />a geladeira?</h2>
+        <a class="f-btn" href="#range">Monte seu pack <span aria-hidden="true">→</span></a>
+      </div>
+
+      <div class="f-cols">
+        <div class="f-brand">
+          <div class="f-logo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 4 14h6l-2 9 12-14h-7z" /></svg>ProFit
+          </div>
+          <p>Shake proteico com 15 g de proteína por porção. Sabor de verdade, sem complicação.</p>
+        </div>
+        <div>
+          <h4>Navegue</h4>
+          <a href="#flavors">Sabores</a>
+          <a href="#inside">Por dentro</a>
+          <a href="#shop">Loja</a>
+          <a href="#range">Monte o seu</a>
+        </div>
+        <div>
+          <h4>Atendimento</h4>
+          <a href="#" id="fWhats" target="_blank" rel="noopener">WhatsApp</a>
+          <a href="mailto:contato@profit.com.br">contato@profit.com.br</a>
+          <span>Seg a Sex, 9h às 18h</span>
+        </div>
+        <div>
+          <h4>Siga</h4>
+          <a href="#" target="_blank" rel="noopener">Instagram</a>
+          <a href="#" target="_blank" rel="noopener">TikTok</a>
+          <a href="#" target="_blank" rel="noopener">YouTube</a>
+        </div>
+      </div>
+
+      <div class="f-mega disp" aria-hidden="true">ProFit</div>
+
+      <div class="f-bottom">
+        <span>© <span id="fAno">2026</span> ProFit. Todos os direitos reservados.</span>
+        <span>Mantenha refrigerado entre 1°C e 8°C</span>
+      </div>
+    </footer>
+
+    <script src="img/fotos.js"></script>
+    <script type="module">
+      import * as THREE from "three";
+      import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+      // ============================================================
+      // DADOS DOS PRODUTOS  (aqui você troca nomes, cores e fotos)
+      // F = [nome, cor de fundo, foto da frente, foto do verso, opções]
+      // ============================================================
+      const BH = 857 / 411;
+      const F = [
+        ["Banana", "#dcbc62", "banana.jpg", "bananaTras.png"],
+        ["Amendoim Cacau", "#8a5532", "cacau.png", "cacauTras.jpg", { enfeites: true }],
+        ["Caramelo", "#d1ad6c", "caramelo.jpg", "carameloTras.jpg"],
+        ["Morango", "#ee7f80", "morango.png", "morangoTras.png"], // coral do shake
+        ["Uva", "#a98cc0", "uva.jpg", "uvaTras.jpg"],
+        ["Frutas Vermelhas", "#b8394a", "vermelhas.jpg", "vermelhasTras.jpg"], // vermelho profundo
+      ];
+      // Sabor que abre o site (índice em F). Define a cor inicial do hero.
+      const SABOR_INICIAL = 0; // 0 = Banana
+      document.documentElement.style.setProperty("--flav", F[SABOR_INICIAL][1]);
+      const $ = (s) => document.querySelector(s),
+        clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
+        lerp = (a, b, t) => a + (b - a) * t,
+        eio = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+      const rm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+      const mod = (n, m) => ((n % m) + m) % m;
+      // Retrato (celular/tablet em pé) usa outro layout; mesma regra do CSS
+      const mqP = matchMedia("(max-aspect-ratio: 1/1)");
+      const uScale = (vw, vh) =>
+        mqP.matches ? Math.min(vw / 560, vh / 900) : Math.min(vw / 1440, vh / 900);
+      function spr(cls, i) {
+        const d = document.createElement("div");
+        d.className = "spr " + cls;
+        d.style.background = `var(--foto-${i}) center / contain no-repeat`;
+        return d;
+      }
+      // Curva de animação (cubic-bezier) usada nos deslizes do carrossel
+      function bez(x1, y1, x2, y2) {
+        const f = (t, a, b) => 3 * a * (1 - t) * (1 - t) * t + 3 * b * (1 - t) * t * t + t * t * t;
+        return (x) => {
+          let lo = 0,
+            hi = 1,
+            t = x;
+          for (let i = 0; i < 24; i++) {
+            t = (lo + hi) / 2;
+            f(t, x1, x2) < x ? (lo = t) : (hi = t);
+          }
+          return f(t, y1, y2);
+        };
+      }
+      const glide = bez(0.25, 0.75, 0.2, 1),
+        land = bez(0.16, 1, 0.3, 1);
+      // ============================================================
+      // FRUTAS FLUTUANTES DO HERO (mudam conforme o sabor)
+      // Arquivos em img/frutas/ (PNG com fundo transparente)
+      // ============================================================
+      // Cada sabor tem uma lista de imagens; se tiver mais de uma, elas se alternam.
+      const FRUTAS = [
+        ["banana.png"], // Banana
+        ["amendoim.png", "amendoim2.png", "cacau.png"], // Amendoim Cacau
+        ["caramelo.png"], // Caramelo
+        ["morango.png"], // Morango
+        ["uva.png"], // Uva
+        ["amoraVerme.png", "blue.png", "amoraRoxo.png", "morango.png"], // Frutas Vermelhas
+      ];
+      // [x (0-1), y (0-1), tamanho, rotação]
+      const BITPOS = [
+        [0.12, 0.22, 190, -18],
+        [0.88, 0.22, 160, 22],
+        [0.655, 0.13, 115, -10],
+        [0.07, 0.76, 150, 12],
+        [0.23, 0.88, 125, 30],
+        [0.94, 0.66, 120, -25],
+      ];
+      // Retrato: frutas só na metade de cima e nas bordas, para não cobrir o título
+      const BITPOS_P = [
+        [0.11, 0.15, 150, -18],
+        [0.89, 0.17, 130, 22],
+        [0.66, 0.1, 80, -10],
+        [0.05, 0.5, 105, 12],
+        [0.2, 0.61, 80, 30],
+        [0.96, 0.5, 100, -25],
+      ];
+      function setBits(fi) {
+        const box = $("#bits");
+        [...box.children].forEach((o) => {
+          o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
+          setTimeout(() => o.remove(), 320);
+        });
+        (mqP.matches ? BITPOS_P : BITPOS).forEach(([x, y, s, r], n) => {
+          const d = document.createElement("div");
+          d.className = "bit";
+          d.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:calc(${s}*var(--u));height:calc(${s}*var(--u));background-image:url("img/frutas/${FRUTAS[fi][n % FRUTAS[fi].length]}");transform:translate(-50%,-50%) rotate(${r}deg)`;
+          box.appendChild(d);
+          d.animate(
+            [
+              { opacity: 0, transform: `translate(-50%,-50%) rotate(${r - 40}deg) scale(.5)` },
+              { opacity: 1, transform: `translate(-50%,-50%) rotate(${r}deg) scale(1)` },
+            ],
+            { duration: 700, delay: 150 + n * 60, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
+          );
+        });
+      }
+      // ============================================================
+      // CARDS DA LOJA (tilt 3D, clique e carrinho)
+      // ============================================================
+      const cards = F.map((f, i) => {
+        const c = document.createElement("div");
+        c.className = "card";
+        c.style.background = f[1];
+        c.innerHTML = `<h3 class="disp">${f[0].replace(" ", "<br>")}</h3><button class="add" aria-label="Adicionar um ${f[0]} ao carrinho">+</button>`;
+        const pk = spr("pk", i);
+        c.insertBefore(pk, c.querySelector(".add"));
+        c._pk = pk;
+        $("#cards").appendChild(c);
+        c.addEventListener("pointermove", (e) => {
+          if (e.pointerType !== "mouse") return;
+          const r = c.getBoundingClientRect(),
+            x = (e.clientX - r.left) / r.width - 0.5,
+            y = (e.clientY - r.top) / r.height - 0.5;
+          c._t = [x, y];
+          c.style.transform = `translateY(-8px) rotateX(${-y * 12}deg) rotateY(${x * 12}deg)`;
+          c.style.boxShadow = "0 24px 40px -18px rgba(40,30,20,.35)";
+        });
+        c.addEventListener("pointerleave", () => {
+          c._t = null;
+          c.style.transform = "";
+          c.style.boxShadow = "";
+        });
+        c.addEventListener("click", (e) => {
+          if (e.target.closest(".add")) {
+            cart(i);
+            return;
+          }
+          c._poke = performance.now();
+          pk.animate(
+            [
+              { transform: "translateZ(30px)" },
+              { transform: "translateZ(30px) scale(1.06,.93)" },
+              { transform: "translateZ(30px) scale(.97,1.04)" },
+              { transform: "translateZ(30px)" },
+            ],
+            { duration: 500, offset: [0, 0.3, 0.6, 1] },
+          );
+        });
+        return c;
+      });
+      // ------------------------------------------------------------
+      // CARRINHO  (mude aqui os preços e o seu número de WhatsApp)
+      // ------------------------------------------------------------
+      const PRECO = 9.9, // preço de 1 garrafa
+        PRECO_PACK = 26.9, // preço do pack de 3
+        WHATSAPP = ""; // ex.: "5511999999999" (vazio = escolher o contato na hora)
+      const real = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      let itens = {}; // chave: "3" (sabor) ou "p0-1-4" (pack) -> quantidade
+      try {
+        itens = JSON.parse(localStorage.getItem("profit-carrinho")) || {};
+      } catch (e) {}
+      const info = (k) => {
+        const ids = k.replace("p", "").split("-").map(Number);
+        return k[0] === "p"
+          ? { nome: "Pack de 3", det: ids.map((i) => F[i][0]).join(", "), preco: PRECO_PACK, foto: ids[0] }
+          : { nome: F[ids[0]][0], det: "Shake 250 ml", preco: PRECO, foto: ids[0] };
+      };
+      const total = () => Object.entries(itens).reduce((s, [k, q]) => s + info(k).preco * q, 0);
+      function mostraCarrinho() {
+        const lista = $("#itens"),
+          n = Object.values(itens).reduce((a, b) => a + b, 0);
+        lista.innerHTML = n ? "" : '<li class="vazio">Seu carrinho está vazio. Toque no + de um sabor.</li>';
+        Object.entries(itens).forEach(([k, q]) => {
+          const x = info(k),
+            li = document.createElement("li");
+          li.innerHTML = `<div class="mini" style="background:var(--foto-${x.foto}) center/contain no-repeat"></div>
+            <div class="nome"><b>${x.nome}</b><small>${x.det}</small>${real(x.preco * q)}</div>
+            <div class="q"><button type="button" data-k="${k}" data-d="-1" aria-label="Diminuir">−</button><b>${q}</b><button type="button" data-k="${k}" data-d="1" aria-label="Aumentar">+</button></div>`;
+          lista.appendChild(li);
+        });
+        $("#total").textContent = real(total());
+        $("#finalizar").disabled = !n;
+        const b = $("#cartBadge");
+        b.hidden = !n;
+        b.textContent = n;
+        try {
+          localStorage.setItem("profit-carrinho", JSON.stringify(itens));
+        } catch (e) {}
+      }
+      function muda(k, d) {
+        itens[k] = (itens[k] || 0) + d;
+        if (itens[k] <= 0) delete itens[k];
+        mostraCarrinho();
+      }
+      function cart(k) {
+        muda(String(k), 1);
+        $("#cartBadge").animate(
+          [{ transform: "scale(0)" }, { transform: "scale(1.5)" }, { transform: "scale(1)" }],
+          350,
+        );
+      }
+      function mostraConfirma(v) {
+        $("#confirma").hidden = !v;
+        $("#itens").hidden = v;
+        document.querySelector("#carrinho footer").hidden = v;
+      }
+      const abreCarrinho = (v) => {
+        if (v) mostraConfirma(false);
+        $("#carrinho").hidden = $("#veu").hidden = !v;
+      };
+      $(".cartchip").onclick = () => abreCarrinho(true);
+      $("#fechar").onclick = $("#veu").onclick = () => abreCarrinho(false);
+      addEventListener("keydown", (e) => e.key === "Escape" && abreCarrinho(false));
+      $("#itens").onclick = (e) => {
+        const b = e.target.closest("[data-k]");
+        if (b) muda(b.dataset.k, Number(b.dataset.d));
+      };
+      $("#limpar").onclick = () => {
+        itens = {};
+        mostraCarrinho();
+      };
+      $("#finalizar").onclick = () => {
+        if (!Object.keys(itens).length) return;
+        const num = "#PF" + Date.now().toString().slice(-6);
+        $("#confResumo").innerHTML = Object.entries(itens)
+          .map(([k, q]) => {
+            const x = info(k);
+            return `<li><span>${q}x ${x.nome}${k[0] === "p" ? `<small>${x.det}</small>` : ""}</span><b>${real(x.preco * q)}</b></li>`;
+          })
+          .join("");
+        $("#confTotal").textContent = real(total());
+        $("#confNum").textContent = num;
+        itens = {};
+        mostraCarrinho();
+        mostraConfirma(true);
+      };
+      $("#novaCompra").onclick = () => abreCarrinho(false);
+      mostraCarrinho();
+      // Footer: link do WhatsApp (usa o mesmo número do carrinho) e ano atual
+      $("#fWhats").href = `https://wa.me/${WHATSAPP}`;
+      $("#fAno").textContent = new Date().getFullYear();
+      // ============================================================
+      // TEXTOS DA SEÇÃO 2 (passos 01–04 e troca com animação)
+      // ============================================================
+      const STEPS = [
+        ["MAIS<br>PROTEÍNA", "Mais proteína<br>para o seu dia.", 0],
+        ["LEIA O<br>RÓTULO", "Informação nutricional<br>no verso.", 180],
+        ["AGITE E<br>BEBA", "Mantenha refrigerado<br>entre 1°C e 8°C.", 360],
+        [null, "15 g de proteína<br>por porção de 250 ml.", 720],
+      ];
+      let step = -1,
+        flipAng = 0,
+        flip = null;
+      function headFor(s, fi) {
+        if (s < 3) return STEPS[s][0];
+        return F[fi][0].toUpperCase().split(" ").join("<br>");
+      }
+      function swapText(s, fi) {
+        [
+          ["#inHead", headFor(s, fi)],
+          ["#inNum", "0" + (s + 1)],
+          ["#inCap", STEPS[s][1]],
+        ].forEach(([q, h]) => {
+          const el = $(q);
+          if (rm) {
+            el.innerHTML = h;
+            return;
+          }
+          el.animate(
+            [
+              { transform: "translateY(0)", opacity: 1 },
+              { transform: "translateY(-10px)", opacity: 0 },
+            ],
+            { duration: 240, fill: "forwards" },
+          );
+          setTimeout(() => {
+            el.innerHTML = h;
+            el.animate(
+              [
+                { transform: "translateY(14px)", opacity: 0 },
+                { transform: "translateY(0)", opacity: 1 },
+              ],
+              { duration: 460, fill: "forwards" },
+            );
+          }, 280);
+        });
+      }
+      // ============================================================
+      // TÍTULO E CONTADOR DO HERO (letra por letra)
+      // ============================================================
+      let titleName = "";
+      // Ajusta o tamanho do título: no retrato, a maior palavra tem que caber na largura
+      function fitTitle(name) {
+        if (!name) return;
+        const cv = document.createElement("canvas").getContext("2d");
+        cv.font = "100px 'Archivo Black'";
+        const wd = (s) => cv.measureText(s.toUpperCase()).width;
+        const u = uScale(innerWidth, $("#flavors").clientHeight || innerHeight);
+        const maxW = mqP.matches ? Math.max(...name.split(" ").map(wd)) : wd(name);
+        const lim = mqP.matches ? 0.9 * innerWidth : 760 * u;
+        $("#title").style.fontSize = Math.min(96 * u, (100 * lim) / maxW) + "px";
+      }
+      function setTitle(name, dir) {
+        titleName = name;
+        const t = $("#title");
+        const old = [...t.querySelectorAll(".l")];
+        old.forEach((l, i) =>
+          l.animate(
+            [
+              { transform: "translateY(0)", opacity: 1 },
+              { transform: `translateY(${-110 * dir}%)`, opacity: 0 },
+            ],
+            {
+              duration: 300,
+              delay: i * 11,
+              easing: "cubic-bezier(.45,0,.75,.3)",
+              fill: "forwards",
+            },
+          ),
+        );
+        const build = () => {
+          t.innerHTML = name
+            .split(" ")
+            .map(
+              (w) =>
+                `<span class="w">${[...w].map((c) => `<span class="l">${c}</span>`).join("")}</span>`,
+            )
+            .join(" ");
+          fitTitle(name);
+          t.querySelectorAll(".l").forEach((l, i) =>
+            l.animate(
+              [
+                { transform: `translateY(${110 * dir}%)`, opacity: 0 },
+                { transform: "translateY(0)", opacity: 1 },
+              ],
+              {
+                duration: 620,
+                delay: 120 + i * 22,
+                easing: "cubic-bezier(.22,1,.36,1)",
+                fill: "backwards",
+              },
+            ),
+          );
+        };
+        old.length && !rm ? setTimeout(build, 100) : build();
+      }
+      function setCount(n) {
+        const c = $("#count");
+        c.animate(
+          [
+            { translate: "0 0", opacity: 1 },
+            { translate: "0 -10px", opacity: 0 },
+          ],
+          { duration: 220, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" },
+        );
+        setTimeout(() => {
+          c.textContent = "0" + (n + 1);
+          c.animate(
+            [
+              { translate: "0 14px", opacity: 0 },
+              { translate: "0 0", opacity: 1 },
+            ],
+            { duration: 380, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" },
+          );
+        }, 60);
+      }
+      // ============================================================
+      // THREE.JS: cena, câmera, luz, geometria e texturas da barra 3D
+      // ============================================================
+      const vwf = () => innerWidth,
+        vhf = () => innerHeight;
+      const gl = $("#gl");
+      const R = new THREE.WebGLRenderer({ canvas: gl, antialias: true, alpha: true });
+      R.outputColorSpace = THREE.SRGBColorSpace;
+      R.toneMapping = THREE.NoToneMapping;
+      const scene = new THREE.Scene();
+      scene.environment = new THREE.PMREMGenerator(R).fromScene(
+        new RoomEnvironment(),
+        0.04,
+      ).texture;
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      const dl = new THREE.DirectionalLight(0xffffff, 1.1);
+      dl.position.set(-0.6, 0.9, 1.4);
+      scene.add(dl);
+      let cam,
+        camD = 1500;
+      function resize() {
+        const vw = vwf(),
+          vh = vhf();
+        R.setPixelRatio(Math.min(devicePixelRatio, vw < 820 ? 1.75 : 2));
+        R.setSize(vw, vh, false);
+        gl.style.height = vh + "px";
+        const D = clamp(1500 * Math.min(vw / 1440, vh / 900), 1000, 2200);
+        camD = D;
+        cam = new THREE.PerspectiveCamera(
+          (2 * Math.atan(vh / 2 / D) * 180) / Math.PI,
+          vw / vh,
+          10,
+          4 * D,
+        );
+        cam.position.set(0, 0, D);
+        const k = mqP.matches ? Math.min(vw / 600, vh / 900) : Math.min(vw / 1440, vh / 900);
+        for (const f of ["#f1", "#f2"]) {
+          $(f).style.transform = `translate(-50%,-50%) scale(${k})`;
+        }
+      }
+      // Forma da garrafa: duas meias cascas que seguem o contorno da foto
+      const LINHAS = 140;
+      function geoGarrafa(perfil, sign) {
+        const g = new THREE.PlaneGeometry(1, BH, 48, LINHAS),
+          p = g.attributes.position,
+          uv = g.attributes.uv;
+        for (let i = 0; i < p.count; i++) {
+          const a = ((2 * uv.getX(i) - 1) * Math.PI) / 2,
+            r = perfil[Math.round((1 - uv.getY(i)) * LINHAS)],
+            x = r * Math.sin(a);
+          p.setX(i, x);
+          p.setZ(i, sign * r * 0.92 * Math.cos(a));
+          uv.setX(i, 0.5 + sign * x);
+        }
+        if (sign < 0) {
+          const ix = g.index.array;
+          for (let i = 0; i < ix.length; i += 3) {
+            const t = ix[i + 1];
+            ix[i + 1] = ix[i + 2];
+            ix[i + 2] = t;
+          }
+        }
+        g.computeVertexNormals();
+        return g;
+      }
+      const VAZIA = new THREE.PlaneGeometry(1, BH);
+      const sh = document.createElement("canvas");
+      sh.width = sh.height = 128;
+      {
+        const c = sh.getContext("2d"),
+          g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+        g.addColorStop(0, "rgba(30,18,40,.55)");
+        g.addColorStop(1, "rgba(30,18,40,0)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, 128, 128);
+      }
+      const shTex = new THREE.CanvasTexture(sh);
+      let TEX = null;
+      // Remove o fundo claro da foto e mede o contorno da garrafa linha por linha
+      function recorta(img, enfeites) {
+        // resolução máxima 1200px: bem mais rápido e visualmente igual
+        const k = Math.min(1, 1200 / img.naturalHeight),
+          w = Math.round(img.naturalWidth * k),
+          h = Math.round(img.naturalHeight * k),
+          cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const c = cv.getContext("2d", { willReadFrequently: true });
+        c.drawImage(img, 0, 0, w, h);
+        const d = c.getImageData(0, 0, w, h).data;
+        // cor do fundo = canto superior esquerdo (se for transparente, usa o canal alfa)
+        const r0 = d[0],
+          g0 = d[1],
+          b0 = d[2],
+          transp = d[3] < 20;
+        // versão sem alocação de arrays (a antiga travava a intro)
+        const ehFundo = (n) => {
+          const i = 4 * n;
+          return transp
+            ? d[i + 3] < 40
+            : Math.abs(d[i] - r0) < 13 && Math.abs(d[i + 1] - g0) < 13 && Math.abs(d[i + 2] - b0) < 13;
+        };
+        const fora = new Uint8Array(w * h),
+          fila = [];
+        const visita = (n) => {
+          if (!fora[n] && ehFundo(n)) {
+            fora[n] = 1;
+            fila.push(n);
+          }
+        };
+        for (let x = 0; x < w; x++) visita(x), visita((h - 1) * w + x);
+        for (let y = 0; y < h; y++) visita(y * w), visita(y * w + w - 1);
+        while (fila.length) {
+          const n = fila.pop(),
+            x = n % w;
+          if (x > 0) visita(n - 1);
+          if (x < w - 1) visita(n + 1);
+          if (n >= w) visita(n - w);
+          if (n < w * (h - 1)) visita(n + w);
+        }
+        // em cada linha fica o maior trecho contínuo que não é fundo
+        const lin = [];
+        for (let y = 0; y < h; y++) {
+          let melhor = null,
+            ini = -1;
+          for (let x = 0; x <= w; x++) {
+            const dentro = x < w && !fora[y * w + x];
+            if (dentro && ini < 0) ini = x;
+            if (!dentro && ini >= 0) {
+              if (!melhor || x - ini > melhor[1] - melhor[0]) melhor = [ini, x];
+              ini = -1;
+            }
+          }
+          lin.push(melhor);
+        }
+        const larg = lin.map((l) => (l ? l[1] - l[0] : 0)),
+          max = Math.max(...larg);
+        // a garrafa é o maior bloco vertical de linhas largas
+        let top = 0,
+          base = 0,
+          ini = -1;
+        for (let y = 0; y <= h; y++) {
+          const ok = y < h && larg[y] > 0.2 * max;
+          if (ok && ini < 0) ini = y;
+          if (!ok && ini >= 0) {
+            if (y - ini > base - top) (top = ini), (base = y);
+            ini = -1;
+          }
+        }
+        const corpo = lin.slice(top + 2, base - 2);
+        if (!enfeites) return { cv, lin: corpo, top: top + 2, max };
+        // Enfeites na base (amendoim, cacau) saem para fora da garrafa:
+        // abaixo do meio, o contorno não passa da largura do corpo
+        const n = corpo.length,
+          meio = corpo.slice(Math.round(n * 0.38), Math.round(n * 0.62)).filter(Boolean),
+          mediana = (j) => meio.map((l) => l[j]).sort((a, b) => a - b)[meio.length >> 1],
+          esq = mediana(0),
+          dir = mediana(1),
+          folga = (dir - esq) * 0.012;
+        for (let y = Math.round(n * 0.6); y < n; y++) {
+          if (!corpo[y]) continue;
+          const u = clamp((y / (n - 1) - 0.955) / 0.045),
+            canto = (dir - esq) * 0.1 * (1 - Math.sqrt(1 - u * u));
+          corpo[y] = [
+            Math.round(Math.max(corpo[y][0], esq - folga + canto)),
+            Math.round(Math.min(corpo[y][1], dir + folga - canto)),
+          ];
+        }
+        const novoMax = Math.max(...corpo.map((l) => (l ? l[1] - l[0] : 0)));
+        return { cv, lin: corpo, top: top + 2, max: novoMax };
+      }
+      function monta(frente, verso, op = {}) {
+        const H = 1300,
+          W = Math.round(H / BH),
+          alt = H - 8;
+        const fotos = [recorta(frente, op.enfeites), recorta(verso, op.enfeites)];
+        const asp = (fotos[0].lin.length / fotos[0].max + fotos[1].lin.length / fotos[1].max) / 2,
+          larg = Math.min(W - 4, alt / asp);
+        const linha = (f, t) => f.lin[Math.round(t * (f.lin.length - 1))] || [0, 0];
+        const meia = (t) =>
+          (fotos.reduce((s, f) => s + (linha(f, t)[1] - linha(f, t)[0]) / f.max, 0) / 2) *
+          (larg / 2);
+        const telas = fotos.map((f) => {
+          const cv = document.createElement("canvas");
+          cv.width = W;
+          cv.height = H;
+          const c = cv.getContext("2d");
+          for (let y = 0; y < alt; y++) {
+            const t = y / (alt - 1),
+              [a, b] = linha(f, t),
+              m = meia(t);
+            const sy = f.top + Math.round(t * (f.lin.length - 1));
+            if (b - a > 4) c.drawImage(f.cv, a + 2, sy, b - a - 4, 1, W / 2 - m, y + 4, 2 * m, 1);
+          }
+          return cv;
+        });
+        const perfil = Array.from({ length: LINHAS + 1 }, (_, i) => {
+          const y = clamp((i / LINHAS) * H - 4, 2, alt - 3);
+          return meia(y / (alt - 1)) / W;
+        });
+        return { telas, perfil };
+      }
+      const abre = (src) =>
+        new Promise((ok, erro) => {
+          if (!src) return erro(new Error("sem foto"));
+          const i = new Image();
+          i.onload = () => ok(i);
+          i.onerror = () => erro(new Error(src));
+          i.src = src;
+        });
+      function aviso(txt) {
+        let a = $("#aviso");
+        if (!a) {
+          a = document.createElement("div");
+          a.id = "aviso";
+          a.style.cssText =
+            "position:fixed;left:16px;bottom:16px;z-index:999;max-width:420px;background:#fff;color:#111;padding:12px 16px;border-radius:10px;font:14px/1.5 sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)";
+          document.body.appendChild(a);
+        }
+        a.innerHTML += txt + "<br>";
+      }
+      // Processa um sabor por vez, com pausa entre eles, para a intro não travar
+      const respira = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+      async function carregaFotos() {
+        const dados = window.FOTOS;
+        if (!dados && location.protocol === "file:")
+          return aviso("Fotos não preparadas: abra o <b>preparar-fotos.html</b> e siga os passos.");
+        const prontas = [];
+        for (const [i, f] of F.entries()) {
+          try {
+            const [a, b] = await Promise.all(
+              [f[2], f[3]].map((n) => abre(dados ? dados[n] : "img/" + n)),
+            );
+            await respira();
+            const { telas, perfil } = monta(a, b, f[4]);
+            document.documentElement.style.setProperty(
+              `--foto-${i}`,
+              `url("${telas[0].toDataURL("image/png")}")`,
+            );
+            prontas[i] = {
+              tex: telas.map((cv) => {
+                const t = new THREE.CanvasTexture(cv);
+                t.colorSpace = THREE.SRGBColorSpace;
+                t.anisotropy = 8;
+                return t;
+              }),
+              geo: [geoGarrafa(perfil, 1), geoGarrafa(perfil, -1)],
+            };
+          } catch (e) {
+            console.error(e);
+            aviso(`Não consegui carregar as fotos de <b>${f[0]}</b> (${f[2]} e ${f[3]}).`);
+            prontas[i] = null;
+          }
+        }
+        TEX = prontas;
+      }
+      // Cria uma garrafa 3D (frente + verso + sombra). A foto já tem luz própria.
+      function mkBar() {
+        const mat = () => new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.02 });
+        const g = new THREE.Group(),
+          fm = mat(),
+          bm = mat(),
+          a = new THREE.Mesh(VAZIA, fm),
+          b = new THREE.Mesh(VAZIA, bm);
+        g.add(a, b);
+        const sm = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.9, 1.04 * BH),
+          new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false }),
+        );
+        sm.renderOrder = -1;
+        scene.add(sm);
+        g._sh = sm;
+        g._m = [fm, bm];
+        g._a = a;
+        g._b = b;
+        g.visible = false;
+        scene.add(g);
+        return g;
+      }
+      const pool = Array.from({ length: 11 }, mkBar),
+        trav = mkBar();
+      function setFlav(b, fi) {
+        if (b._fi === fi) return;
+        b._fi = fi;
+        const p = TEX[fi];
+        [b._a, b._b].forEach((m, i) => {
+          m.geometry = p ? p.geo[i] : VAZIA;
+          m.visible = !!p;
+          b._m[i].map = p ? p.tex[i] : null;
+          b._m[i].needsUpdate = true;
+        });
+      }
+      // Posiciona uma barra na tela a partir de {x, y, h, rz, ry, rx, z, op}
+      function place(b, s, fi, j) {
+        if (!TEX) return;
+        setFlav(b, fi);
+        b.userData.j = j;
+        const vw = vwf(),
+          vh = vhf();
+        const o = s.op * (s.fade ?? 1);
+        b.visible = o > 0.01;
+        b._sh.visible = b.visible;
+        if (!b.visible) return;
+        const sc = s.h / BH;
+        b.position.set(s.x - vw / 2, vh / 2 - s.y, s.z);
+        b.scale.set(sc * (s.sx || 1), sc * (s.sy || 1), sc);
+        b.rotation.order = "ZYX";
+        b.rotation.set((s.rx * Math.PI) / 180, (s.ry * Math.PI) / 180, (-s.rz * Math.PI) / 180);
+        b._m.forEach((m) => (m.opacity = o));
+        const sm = b._sh,
+          H = s.h;
+        sm.position.set(b.position.x, b.position.y - 0.05 * H, b.position.z - 0.32 * H);
+        sm.rotation.z = b.rotation.z;
+        sm.scale.set(
+          (H / BH) * Math.max(0.3, Math.abs(Math.cos((s.ry * Math.PI) / 180))),
+          H / BH,
+          1,
+        );
+        sm.material.opacity = 0.5 * o * (s.shadow ?? 1);
+      }
+      // ============================================================
+      // ARCO DO HERO: posição de cada barra conforme a distância do centro
+      // ============================================================
+      const T = [
+        [0, 0, 430, 0, 0],
+        [245, 24, 330, 4, 16],
+        [452, 44, 312, 8, 26],
+        [660, 80, 296, 12, 34],
+        [860, 118, 280, 15, 40],
+      ];
+      function arc(k, now, j) {
+        const vw = vwf(),
+          r = $("#flavors").getBoundingClientRect(),
+          u = uScale(vw, r.height),
+          ak = Math.min(Math.abs(k), 4),
+          i = Math.floor(ak),
+          f = ak - i,
+          a = T[i],
+          b = T[Math.min(4, i + 1)],
+          L = (n) => lerp(a[n], b[n], f),
+          sg = Math.sign(k) || 1;
+        const bb = Math.sin((now / 4600) * Math.PI * 2 + 1.37 * j),
+          cx = vw / 2,
+          cy = r.top + r.height / 2 - 78 * u;
+        return {
+          x: cx + sg * L(0) * u,
+          y: cy + L(1) * u - (0.5 * bb + 0.5) * 9 * u * (rm ? 0 : 1),
+          h: L(2) * u,
+          rz: sg * L(3) + (rm ? 0 : 0.4 * bb),
+          ry: sg * L(4),
+          rx: 0,
+          z: -ak * 34 * u,
+          op: Math.abs(k) <= 3.3 ? 1 : clamp(1 - (Math.abs(k) - 3.3) / 0.6),
+          shadow: 1,
+        };
+      }
+      // ============================================================
+      // ESTADO DO CARROSSEL: troca de sabor, autoplay e revelação de cor
+      // ============================================================
+      let pos = -2.6,
+        target = SABOR_INICIAL,
+        tw = null,
+        cur = SABOR_INICIAL,
+        lastInt = performance.now(),
+        reveal = null;
+      const fiOf = (j) => mod(j, F.length);
+      function applyFlav(fi, dir) {
+        setTitle(F[fi][0], dir);
+        setCount(fi);
+        setBits(fi);
+        const rv = $("#rv");
+        rv.style.setProperty("--rv", F[fi][1]);
+        reveal = { t0: performance.now(), col: F[fi][1], dur: rm ? 1 : 420 };
+        cards.forEach((c, i) => c.classList.toggle("live", i === fi));
+        centerLive(fi);
+        if (step === 3) swapText(3, fi);
+      }
+      // No retrato os cards rolam na horizontal: mantém o card do sabor atual centralizado
+      function centerLive(fi) {
+        if (!mqP.matches) return;
+        const r = $("#shop").getBoundingClientRect();
+        if (r.top < innerHeight && r.bottom > 0) return; // não mexe com a loja na tela
+        const box = $("#cards"),
+          c = cards[fi];
+        box.scrollLeft = c.offsetLeft + c.offsetWidth / 2 - box.clientWidth / 2;
+      }
+      // Vai para a barra de índice t (usado por botão, setas, clique e arrasto)
+      function goTo(t, dur) {
+        lastInt = performance.now();
+        const prev = fiOf(cur);
+        target = t;
+        const n = Math.round(t);
+        tw = {
+          from: pos,
+          to: t,
+          t0: performance.now(),
+          dur: rm
+            ? 1
+            : (dur ?? 650 + 160 * (Math.abs(t - pos) - 1 > 0 ? Math.abs(t - pos) - 1 : 0)),
+          ease: glide,
+        };
+        if (fiOf(n) !== fiOf(cur) || n !== cur) {
+          const dir = n >= cur ? 1 : -1;
+          cur = n;
+          if (fiOf(n) !== prev) applyFlav(fiOf(n), dir);
+        }
+      }
+      $("#play").onclick = () => goTo(Math.round(target) + 1);
+      addEventListener("keydown", (e) => {
+        const r = $("#flavors").getBoundingClientRect();
+        if (r.bottom < innerHeight / 2 || r.top > innerHeight / 2) return;
+        if (e.key === "ArrowRight") goTo(Math.round(target) + 1);
+        if (e.key === "ArrowLeft") goTo(Math.round(target) - 1);
+      });
+      let auto = !rm;
+      $("#auto").setAttribute("aria-pressed", auto);
+      $("#auto i").textContent = auto ? "❚❚" : "▶";
+      $("#auto").onclick = () => {
+        auto = !auto;
+        $("#auto").setAttribute("aria-pressed", auto);
+        $("#auto i").textContent = auto ? "❚❚" : "▶";
+      };
+      setInterval(() => {
+        const r = $("#flavors").getBoundingClientRect(),
+          vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+        if (
+          auto &&
+          !document.hidden &&
+          !drag &&
+          vis >= 0.6 * innerHeight &&
+          performance.now() - lastInt > 3200 &&
+          !tw
+        )
+          goTo(Math.round(target) + 1);
+      }, 400);
+      // ============================================================
+      // ARRASTAR E CLICAR NAS BARRAS
+      // ============================================================
+      let drag = null,
+        pd = null,
+        vel = 0;
+      const arcEl = $("#arc"),
+        ray = new THREE.Raycaster();
+      arcEl.addEventListener("pointerdown", (e) => {
+        if (e.button) return;
+        pd = {
+          x: e.clientX,
+          y: e.clientY,
+          pos0: pos,
+          id: e.pointerId,
+          t: performance.now(),
+          lx: e.clientX,
+        };
+        vel = 0;
+        lastInt = performance.now();
+      });
+      arcEl.addEventListener("pointermove", (e) => {
+        lastInt = performance.now();
+        if (pd) {
+          const dx = e.clientX - pd.x;
+          if (!drag && Math.abs(dx) > 6) {
+            drag = true;
+            tw = null;
+            arcEl.setPointerCapture(pd.id);
+            document.body.classList.add("dragging");
+          }
+          if (drag) {
+            const slot = 245 * uScale(innerWidth, $("#flavors").clientHeight);
+            const now = performance.now(),
+              dt = Math.max(1, now - pd.t);
+            vel = lerp(vel, -(e.clientX - pd.lx) / slot / dt, 0.4);
+            pd.t = now;
+            pd.lx = e.clientX;
+            pos = pd.pos0 - dx / slot;
+            target = pos;
+          }
+        } else if (e.pointerType === "mouse") {
+          arcEl.style.cursor = pick(e) ? "pointer" : "";
+        }
+      });
+      function pick(e) {
+        if (!TEX) return null;
+        const m = new THREE.Vector2(
+          (e.clientX / innerWidth) * 2 - 1,
+          -(e.clientY / innerHeight) * 2 + 1,
+        );
+        ray.setFromCamera(m, cam);
+        const hits = ray.intersectObjects(
+          [...pool, trav].filter((b) => b.visible).map((b) => b._a),
+          false,
+        );
+        return hits.length ? hits[0].object.parent : null;
+      }
+      const endDrag = (e, cancel) => {
+        if (!pd) return;
+        const wasDrag = drag;
+        drag = null;
+        document.body.classList.remove("dragging");
+        const p = pd;
+        pd = null;
+        if (wasDrag) {
+          const to = Math.round(pos + clamp(vel * 220, -2, 2));
+          goTo(to, Math.max(380, 650 * Math.min(1, Math.abs(to - pos) + 0.35)));
+        } else if (!cancel) {
+          const b = pick(e);
+          if (b) {
+            const j = b.userData.j;
+            const k = j - Math.round(target);
+            if (k) goTo(Math.round(target) + k);
+          }
+        }
+      };
+      arcEl.addEventListener("pointerup", (e) => endDrag(e));
+      arcEl.addEventListener("pointercancel", (e) => endDrag(e, true));
+      // ============================================================
+      // MENU: destaque do link ativo e ícones da seção 2
+      // ============================================================
+      const insideEl = $("#inside"),
+        shopEl = $("#shop");
+      const secs = ["#flavors", "#inside", "#shop", "#range"].map((s) => $(s)),
+        links = [...document.querySelectorAll("#pill a")];
+      function moveHl(i) {
+        const a = links[i];
+        $("#hl").style.left = a.offsetLeft + "px";
+        $("#hl").style.width = a.offsetWidth + "px";
+        links.forEach((l, j) => l.classList.toggle("on", i === j));
+      }
+      let navI = -1;
+      $("#inIcons").onclick = (e) => {
+        const i = [...$("#inIcons").children].indexOf(e.target.closest("b"));
+        if (i < 0) return;
+        const r = insideEl.getBoundingClientRect(),
+          top = scrollY + r.top,
+          span = r.height - innerHeight;
+        scrollTo({ top: top + span * (i * 0.19 + 0.095), behavior: "smooth" });
+      };
+      // ============================================================
+      // LOOP PRINCIPAL (roda a cada quadro): move cor, seção 2, barra viajante e menu
+      // ============================================================
+      function frame(now) {
+        requestAnimationFrame(frame);
+        const vw = vwf(),
+          vh = vhf();
+        if (tw) {
+          const t = clamp((now - tw.t0) / tw.dur);
+          pos = lerp(tw.from, tw.to, tw.ease(t));
+          if (t >= 1) {
+            pos = tw.to;
+            tw = null;
+          }
+        }
+        if (reveal) {
+          const t = clamp((now - reveal.t0) / reveal.dur),
+            rv = $("#rv"),
+            hr = $("#flavors").getBoundingClientRect();
+          const cx = vw / 2,
+            cy = hr.height / 2 - 78 * uScale(vw, hr.height);
+          const Rr = 1.45 * Math.hypot(Math.max(cx, vw - cx), Math.max(cy, hr.height - cy));
+          const r = Rr * glide(t),
+            f = Math.max(60, 0.35 * r);
+          const m = `radial-gradient(circle at ${cx}px ${cy}px,#000 ${Math.max(0, r - f)}px,transparent ${r}px)`;
+          rv.style.webkitMaskImage = rv.style.maskImage = m;
+          if (t >= 1) {
+            document.documentElement.style.setProperty("--flav", reveal.col);
+            rv.style.setProperty("--rv", "transparent");
+            rv.style.webkitMaskImage = rv.style.maskImage = "";
+            reveal = null;
+          }
+        }
+        // Progresso da seção 2 (qual passo, giro da barra, escurecimento)
+        const ir = insideEl.getBoundingClientRect(),
+          sr = shopEl.getBoundingClientRect();
+        const p = clamp(-ir.top / (ir.height - vh)),
+          q = clamp((p - 0.76) / 0.24);
+        const st = Math.floor(Math.min(p, 0.759) / 0.19);
+        const inView = ir.top < vh && ir.bottom > 0;
+        if (st !== step) {
+          const old = step;
+          step = st;
+          if ((inView && old >= 0) || old < 0) {
+            const fi = fiOf(Math.round(target));
+            flip = {
+              from: flipAng,
+              to: STEPS[st][2],
+              t0: now,
+              dur: rm
+                ? 1
+                : Math.max(300, 720 * clamp(Math.abs(STEPS[st][2] - flipAng) / 180, 0.4, 2)),
+            };
+            if (old >= 0)
+              setTimeout(() => swapText(st, fi), rm ? 0 : 0.38 * Math.min(flip.dur, 720));
+            else {
+              $("#inHead").innerHTML = headFor(st, fi);
+              $("#inNum").textContent = "0" + (st + 1);
+              $("#inCap").innerHTML = STEPS[st][1];
+            }
+            [...$("#inIcons").children].forEach((b, i) => b.classList.toggle("on", i === st));
+          }
+        }
+        if (flip) {
+          const t = clamp((now - flip.t0) / flip.dur);
+          flipAng = lerp(flip.from, flip.to, -(Math.cos(Math.PI * t) - 1) / 2);
+          if (t >= 1) {
+            flipAng = flip.to;
+            flip = null;
+          }
+        }
+        const iF = $("#inFront");
+        iF.style.visibility = inView ? "visible" : "hidden";
+        const pinY = ir.top > 0 ? ir.top : ir.bottom < vh ? ir.bottom - vh : 0;
+        iF.style.transform = `translateY(${pinY}px)`;
+        const fade = 1 - clamp(4 * q);
+        iF.style.opacity = fade;
+        $("#inNum").style.opacity = fade;
+        $("#dark").style.opacity = clamp(3.5 * q) * 0.42;
+        // "Barra viajante": mistura as posições hero → seção 2 → card da loja
+        const jT = Math.round(target),
+          fi = fiOf(jT);
+        const A = arc(jT - pos, now, jT);
+        const p1 = clamp(1 - ir.top / vh),
+          p3 = clamp((vh - sr.top) / (0.7 * vh));
+        let S = A;
+        const ib = $("#inBar").getBoundingClientRect();
+        const B = {
+          x: ib.left + ib.width / 2,
+          y: ib.top + ib.height / 2 + (rm ? 0 : Math.sin((now / 2600) * Math.PI * 2) * 6),
+          h: ib.height,
+          rz: 14,
+          ry: flipAng + 720 * q,
+          rx: 0,
+          z: 0,
+          op: 1,
+          shadow: 1,
+        };
+        const L = (a, b, t) => {
+          const o = {};
+          for (const k of ["x", "y", "h", "rz", "ry", "rx", "z", "op", "shadow"])
+            o[k] = lerp(a[k] ?? 0, b[k] ?? 0, t);
+          return o;
+        };
+        if (p1 > 0) S = L(A, B, eio(p1));
+        if (p3 > 0) {
+          const c = cards[fi],
+            cr = c._pk.getBoundingClientRect(),
+            t = c._t || [0, 0];
+          const C = {
+            x: cr.left + cr.width / 2,
+            y: cr.top + cr.height / 2,
+            h: cr.height,
+            rz: 0,
+            // o ajuste com atan compensa o ângulo da câmera: a garrafa fica de frente, sem parecer torta
+            ry:
+              Math.round(B.ry / 360) * 360 +
+              t[0] * 14 -
+              (Math.atan((cr.left + cr.width / 2 - vw / 2) / camD) * 180) / Math.PI,
+            rx: -t[1] * 14,
+            z: 30,
+            op: 1,
+            shadow: 0.7,
+          };
+          const base = p1 > 0 ? L(A, B, eio(p1)) : A;
+          S = L(p1 > 0 ? B : base, C, eio(p3));
+          if (c._poke && now - c._poke < 500) {
+            const u = (now - c._poke) / 500;
+            const sq =
+              u < 0.3
+                ? lerp(1, 1.06, u / 0.3)
+                : u < 0.6
+                  ? lerp(1.06, 0.97, (u - 0.3) / 0.3)
+                  : lerp(0.97, 1, (u - 0.6) / 0.4);
+            S.sx = sq;
+            S.sy = 2 - sq - 0.07 * (u < 0.3 ? 1 : 0);
+          }
+        }
+        const hr = $("#flavors").getBoundingClientRect();
+        if (TEX) {
+          pool.forEach((b, i) => {
+            const j = Math.floor(pos) - 5 + i;
+            if (j === jT) {
+              b.visible = false;
+              b._sh.visible = false;
+              return;
+            }
+            const s = arc(j - pos, now, j);
+            s.fade = 1 - clamp(1.6 * p1);
+            if (hr.bottom < -200) s.fade = 0;
+            place(b, s, fiOf(j), j);
+          });
+          place(trav, S, fi, jT);
+        }
+        R.render(scene, cam);
+        // Link ativo do menu
+        let ni = 0;
+        secs.forEach((s, i) => {
+          if (s.getBoundingClientRect().top < vh * 0.35) ni = i;
+        });
+        if (ni !== navI) {
+          navI = ni;
+          moveHl(ni);
+          const n = $("#nav");
+          n.classList.toggle("dark", ni === 3);
+          n.classList.toggle("light", ni === 2);
+        }
+      }
+      // ============================================================
+      // MONTE O SEU PACK (3 barras)
+      // ============================================================
+      const pack = [null, null, null],
+        slotEls = [];
+      let touched = false,
+        bought = false;
+      const rng = $("#range");
+      [
+        [50.2, 37],
+        [34.8, 59.3],
+        [64.8, 59.3],
+      ].forEach((s, i) => {
+        const d = document.createElement("div");
+        d.className = "slot";
+        d.style.left = s[0] + "%";
+        d.style.top = s[1] + "%";
+        d.onclick = () => {
+          if (pack[i] != null) {
+            pack[i] = null;
+            touched = true;
+            draw();
+          }
+        };
+        $("#stage").appendChild(d);
+        slotEls.push(d);
+      });
+      const th = $("#thumbs");
+      F.forEach((f, i) => {
+        const t = document.createElement("div");
+        t.className = "th";
+        t.innerHTML = `<div style="background:${f[1]}"></div><span>${f[0]}</span><i hidden></i>`;
+        const sp = spr("thsp", i);
+        t.firstChild.appendChild(sp);
+        t.onclick = () => {
+          const e = pack.indexOf(null);
+          if (e < 0) return;
+          pack[e] = i;
+          touched = true;
+          draw();
+        };
+        th.appendChild(t);
+      });
+      function draw() {
+        slotEls.forEach((d, i) => {
+          d.innerHTML = "";
+          if (pack[i] != null) {
+            const b = spr("pk2", pack[i]);
+            b.animate(
+              [
+                { transform: "translateY(-40px) scale(.8)", opacity: 0 },
+                { transform: "none", opacity: 1 },
+              ],
+              550,
+            );
+            d.appendChild(b);
+          } else {
+            const x = document.createElement("button");
+            x.className = "x";
+            x.textContent = "×";
+            d.appendChild(x);
+          }
+        });
+        [...th.children].forEach((t, i) => {
+          const n = pack.filter((v) => v === i).length,
+            b = t.querySelector("i");
+          b.hidden = !n;
+          b.textContent = n > 1 ? n : "✓";
+        });
+        const last = [...pack].reverse().find((v) => v != null);
+        if (last != null) {
+          const c = F[last][1],
+            n = parseInt(c.slice(1), 16);
+          $("#glow").style.setProperty("--g", `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},.72)`);
+          $("#glow").animate([{ opacity: 0.55 }, { opacity: 1 }], 600);
+        }
+        const left = pack.filter((v) => v == null).length,
+          bt = $("#buy");
+        if (!bought) {
+          bt.disabled = left > 0;
+          bt.innerHTML = left
+            ? `Escolha mais ${left}`
+            : `Adicionar ao carrinho <small>${real(PRECO_PACK)}</small>`;
+        }
+      }
+      $("#buy").onclick = () => {
+        if (pack.includes(null)) return;
+        cart("p" + pack.join("-"));
+        pack.fill(null);
+        bought = true;
+        const bt = $("#buy");
+        bt.classList.add("ok");
+        bt.disabled = false;
+        bt.textContent = "Adicionado ao carrinho";
+        setTimeout(() => {
+          bought = false;
+          bt.classList.remove("ok");
+          draw();
+        }, 1600);
+        setTimeout(draw, 60);
+      };
+      draw();
+      new IntersectionObserver(
+        (es) => {
+          if (es[0].isIntersecting && !touched && pack.every((v) => v == null)) {
+            const f = fiOf(Math.round(target));
+            [0, 1, 2].forEach((k, n) =>
+              setTimeout(
+                () => {
+                  if (!touched) {
+                    pack[n] = fiOf(f + k);
+                    draw();
+                  }
+                },
+                250 + 160 * n,
+              ),
+            );
+          }
+        },
+        { threshold: 0.3 },
+      ).observe(rng);
+      // ============================================================
+      // INICIALIZAÇÃO: intro, carregamento da imagem e início do loop
+      // ============================================================
+      addEventListener("resize", resize);
+      // ao girar/redimensionar: refaz o tamanho do título e a posição do destaque do menu
+      addEventListener("resize", () => {
+        fitTitle(titleName);
+        if (navI >= 0) moveHl(navI);
+      });
+      resize();
+      let entered = false;
+      function enter() {
+        if (entered) return;
+        entered = true;
+        hideIntro();
+        document.body.classList.remove("locked");
+        const nv = $("#nav");
+        nv.animate([{ transform: "translateY(-110%)" }, { transform: "none" }], {
+          duration: 900,
+          easing: "cubic-bezier(.22,.9,.24,1)",
+        });
+        $(".rings").animate(
+          [
+            { opacity: 0, transform: "translate(-50%,-50%) scale(.85)" },
+            { opacity: 1, transform: "translate(-50%,-50%) scale(1)" },
+          ],
+          { duration: 1100, easing: "ease-out" },
+        );
+        [
+          ["#play", 500],
+          ["#count", 620],
+          ["#auto", 740],
+        ].forEach(([s, d]) =>
+          $(s).animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 600,
+            delay: d,
+            fill: "backwards",
+          }),
+        );
+        cur = SABOR_INICIAL;
+        target = SABOR_INICIAL;
+        applyFlavInit();
+        if (rm) pos = SABOR_INICIAL;
+        else tw = { from: -2.6, to: SABOR_INICIAL, t0: performance.now(), dur: 1700, ease: land };
+        lastInt = performance.now();
+      }
+      function applyFlavInit() {
+        // fundo do hero já abre na cor do sabor inicial (antes ficava roxo)
+        document.documentElement.style.setProperty("--flav", F[SABOR_INICIAL][1]);
+        setTitle(F[SABOR_INICIAL][0], 1);
+        setBits(SABOR_INICIAL);
+        $("#count").textContent = "0" + (SABOR_INICIAL + 1);
+        cards.forEach((c, i) => c.classList.toggle("live", i === SABOR_INICIAL));
+        centerLive(SABOR_INICIAL);
+      }
+      // ============================================================
+      // INTRO COM AS FRUTAS: voam para a tela, são sugadas e a logo aparece
+      // (as imagens vêm de img/frutas/ — edite a lista abaixo para trocar)
+      // ============================================================
+      const INTRO_FRUTAS = [
+        "banana.png", "morango.png", "amendoim.png", "uva.png", "caramelo.png",
+        "amoraVerme.png", "cacau.png", "blue.png", "amendoim2.png", "amoraRoxo.png",
+      ];
+      // Some com a intro subindo como uma cortina
+      function hideIntro() {
+        const it = $("#intro");
+        it.style.pointerEvents = "none";
+        if (rm) {
+          it.style.display = "none";
+          return;
+        }
+        it.animate([{ transform: "translateY(0)" }, { transform: "translateY(-100%)" }], {
+          duration: 900,
+          easing: "cubic-bezier(.76,0,.24,1)",
+          fill: "forwards",
+        }).onfinish = () => (it.style.display = "none");
+      }
+      function introFrutas() {
+        return new Promise((done) => {
+          const ok = [];
+          const carrega = (n) =>
+            new Promise((res) => {
+              const i = new Image();
+              i.onload = () => (ok.push(n), res());
+              i.onerror = res;
+              i.src = "img/frutas/" + n;
+            });
+          Promise.race([
+            Promise.all(INTRO_FRUTAS.map(carrega)),
+            new Promise((r) => setTimeout(r, 2500)),
+          ]).then(() => {
+            const field = $("#fruitField"),
+              stamp = $("#stamp"),
+              W = innerWidth,
+              H = innerHeight,
+              base = clamp(Math.min(W, H) * 0.24, 70, 210),
+              far = Math.hypot(W, H),
+              nomes = INTRO_FRUTAS.filter((n) => ok.includes(n)),
+              N = nomes.length;
+            // Fase 1: cada fruta voa de fora da tela até o seu lugar em volta do centro
+            const itens = nomes.map((n, i) => {
+              const ang = (i / N) * Math.PI * 2 - Math.PI / 2 + (Math.random() - 0.5) * 0.3,
+                k = 0.85 + Math.random() * 0.3,
+                tx = Math.cos(ang) * W * 0.36 * k,
+                ty = Math.sin(ang) * H * 0.36 * k,
+                rot = (Math.random() - 0.5) * 60,
+                s = base * (0.8 + Math.random() * 0.45),
+                el = document.createElement("div");
+              el.className = "fi";
+              el.style.cssText = `width:${s}px;height:${s}px;margin:${-s / 2}px 0 0 ${-s / 2}px`;
+              el.innerHTML = `<i style="background-image:url('img/frutas/${n}');animation-delay:${-Math.random() * 2}s"></i>`;
+              field.appendChild(el);
+              const pouso = `translate(${tx}px,${ty}px) rotate(${rot}deg) scale(1)`;
+              el.animate(
+                [
+                  { transform: `translate(${Math.cos(ang) * far}px,${Math.sin(ang) * far}px) rotate(${rot - 300}deg) scale(.6)`, opacity: 0 },
+                  { opacity: 1, offset: 0.25 },
+                  { transform: pouso, opacity: 1 },
+                ],
+                { duration: 900 + Math.random() * 300, delay: i * 60, easing: "cubic-bezier(.22,1,.36,1)", fill: "both" },
+              );
+              return { el, pouso, rot };
+            });
+            // Fase 2: as frutas são sugadas para o centro e a logo aparece
+            setTimeout(() => {
+              itens.forEach((o, i) =>
+                o.el.animate(
+                  [
+                    { transform: o.pouso, opacity: 1 },
+                    { transform: `translate(0,0) rotate(${o.rot + 260}deg) scale(.1)`, opacity: 0 },
+                  ],
+                  { duration: 650, delay: i * 25, easing: "cubic-bezier(.65,0,.85,.3)", fill: "forwards" },
+                ),
+              );
+              stamp.animate(
+                [
+                  { transform: "scale(.4)", opacity: 0 },
+                  { transform: "scale(1.06)", opacity: 1, offset: 0.7 },
+                  { transform: "scale(1)", opacity: 1 },
+                ],
+                { duration: 700, delay: 380, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" },
+              );
+              setTimeout(done, 380 + 700 + 400);
+            }, N * 60 + 1250);
+          });
+        });
+      }
+      if (rm) enter();
+      else introFrutas().then(enter);
+      $("#skip").onclick = enter;
+      carregaFotos();
+      document.fonts.ready.then(() => {
+        entered && setTitle(F[fiOf(cur)][0], 1);
+        navI >= 0 && moveHl(navI);
+      });
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
