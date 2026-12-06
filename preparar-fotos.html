@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Preparar fotos</title>
+<body style="font:16px/1.6 sans-serif;max-width:560px;margin:40px auto;padding:0 16px">
+<h1>Preparar fotos</h1>
+<p>1. Clique no botão, abra a pasta <b>img</b>, aperte <b>Ctrl+A</b> e clique em Abrir.</p>
+<input type="file" id="f" multiple accept=".jpg,.jpeg,.png">
+<p id="s"></p>
+<p><a id="d" download="fotos.js" hidden style="font-size:20px">2. Baixar fotos.js</a></p>
+<p>3. Mova o arquivo baixado para dentro da pasta <b>img</b> e abra o strikes.html.</p>
+<script>
+const nomes = "banana.jpg bananaTras.png cacau.png cacauTras.jpg caramelo.jpg carameloTras.jpg morango.png morangoTras.png uva.jpg uvaTras.jpg vermelhas.jpg vermelhasTras.jpg".split(" ");
+const f = document.getElementById("f"), s = document.getElementById("s"), d = document.getElementById("d");
+f.onchange = async () => {
+  d.hidden = true;
+  s.textContent = "Lendo as fotos...";
+  const fotos = {};
+  for (const arq of f.files) {
+    const nome = nomes.find((n) => n.toLowerCase() === arq.name.toLowerCase());
+    if (!nome) continue;
+    fotos[nome] = await new Promise((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result);
+      r.readAsDataURL(arq);
+    });
+  }
+  const total = Object.keys(fotos).length, faltam = nomes.filter((n) => !fotos[n]);
+  s.textContent = total + " de " + nomes.length + " fotos prontas." + (faltam.length ? " Faltam: " + faltam.join(", ") : "");
+  if (!total) return;
+  d.href = URL.createObjectURL(new Blob(["window.FOTOS=" + JSON.stringify(fotos) + ";"], { type: "text/javascript" }));
+  d.hidden = false;
+};
+</script>
+</body>
+</html>
