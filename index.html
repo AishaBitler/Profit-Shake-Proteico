@@ -1881,10 +1881,12 @@
       }
       const shTex = new THREE.CanvasTexture(sh);
       let TEX = null;
+      // Celular/tablet pequeno: texturas menores = processamento bem mais leve (intro não trava)
+      const LEVE = Math.min(innerWidth, innerHeight) < 820;
       // Remove o fundo claro da foto e mede o contorno da garrafa linha por linha
       function recorta(img, enfeites) {
         // resolução máxima 1200px: bem mais rápido e visualmente igual
-        const k = Math.min(1, 1200 / img.naturalHeight),
+        const k = Math.min(1, (LEVE ? 800 : 1200) / img.naturalHeight),
           w = Math.round(img.naturalWidth * k),
           h = Math.round(img.naturalHeight * k),
           cv = document.createElement("canvas");
@@ -1975,7 +1977,7 @@
         return { cv, lin: corpo, top: top + 2, max: novoMax };
       }
       function monta(frente, verso, op = {}) {
-        const H = 1300,
+        const H = LEVE ? 900 : 1300,
           W = Math.round(H / BH),
           alt = H - 8;
         const fotos = [recorta(frente, op.enfeites), recorta(verso, op.enfeites)];
@@ -2025,7 +2027,7 @@
         a.innerHTML += txt + "<br>";
       }
       // Processa um sabor por vez, com pausa entre eles, para a intro não travar
-      const respira = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+      const respira = (ms = 60) => new Promise((r) => setTimeout(r, ms));
       async function carregaFotos() {
         const dados = window.FOTOS;
         if (!dados && location.protocol === "file:")
@@ -2038,10 +2040,16 @@
             );
             await respira();
             const { telas, perfil } = monta(a, b, f[4]);
-            document.documentElement.style.setProperty(
-              `--foto-${i}`,
-              `url("${telas[0].toDataURL("image/png")}")`,
+            await new Promise((ok) =>
+              telas[0].toBlob((bl) => {
+                document.documentElement.style.setProperty(
+                  `--foto-${i}`,
+                  `url("${URL.createObjectURL(bl)}")`,
+                );
+                ok();
+              }, "image/png"),
             );
+            await respira();
             prontas[i] = {
               tex: telas.map((cv) => {
                 const t = new THREE.CanvasTexture(cv);
@@ -2790,10 +2798,14 @@
           });
         });
       }
+      const fotosP = new Promise((r) => setTimeout(r, rm ? 0 : 1400)).then(carregaFotos);
       if (rm) enter();
-      else introFrutas().then(enter);
+      else
+        Promise.all([
+          introFrutas(),
+          Promise.race([fotosP, new Promise((r) => setTimeout(r, 8000))]),
+        ]).then(enter);
       $("#skip").onclick = enter;
-      carregaFotos();
       document.fonts.ready.then(() => {
         entered && setTitle(F[fiOf(cur)][0], 1);
         navI >= 0 && moveHl(navI);
