@@ -2229,6 +2229,7 @@
         const r = $("#flavors").getBoundingClientRect(),
           vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
         if (
+          entered && // CORREÇÃO: autoplay só depois que a intro terminou
           auto &&
           !document.hidden &&
           !drag &&
@@ -2644,11 +2645,25 @@
         entered = true;
         hideIntro();
         document.body.classList.remove("locked");
+
+        // CORREÇÃO: limpa qualquer revelação/animação de sabor que sobrou da intro
+        reveal = null;
+        tw = null;
+        const rvEl = $("#rv");
+        rvEl.style.setProperty("--rv", "transparent");
+        rvEl.style.webkitMaskImage = rvEl.style.maskImage = "";
+
+        // CORREÇÃO: no celular anima só a opacidade do menu.
+        // (transform no <nav> prende a pílula position:fixed dentro dele e ela "pula" para o topo)
         const nv = $("#nav");
-        nv.animate([{ transform: "translateY(-110%)" }, { transform: "none" }], {
-          duration: 900,
-          easing: "cubic-bezier(.22,.9,.24,1)",
-        });
+        if (innerWidth < 820 || mqP.matches) {
+          nv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+        } else {
+          nv.animate([{ transform: "translateY(-110%)" }, { transform: "none" }], {
+            duration: 900,
+            easing: "cubic-bezier(.22,.9,.24,1)",
+          });
+        }
         $(".rings").animate(
           [
             { opacity: 0, transform: "translate(-50%,-50%) scale(.85)" },
